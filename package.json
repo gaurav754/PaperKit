@@ -1,0 +1,13 @@
+{
+  "name": "paperkit",
+  "version": "3.0.0",
+  "private": true,
+  "description": "Offline-ready browser-based PDF tools",
+  "scripts": {
+    "start": "node server.cjs",
+    "test": "node tests/engine.mjs && node tests/unlock.mjs && node tests/editor.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

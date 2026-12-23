@@ -1,0 +1,26 @@
+import {createRequire} from 'node:module';
+import assert from 'node:assert/strict';
+const require=createRequire(import.meta.url);
+globalThis.PDFLib=require('../dist/vendor/pdf-lib.min.js');
+globalThis.JSZip=require('../dist/vendor/jszip.min.js');
+const {PDFDocument,StandardFonts}=PDFLib;
+const {processTool,parsePages}=await import('../dist/toolkit.mjs');
+const f=async(bytes,name,type='application/pdf')=>new File([bytes],name,{type});
+const doc=await PDFDocument.create(),font=await doc.embedFont(StandardFonts.Helvetica);
+for(let i=1;i<=3;i++){const p=doc.addPage([300+i,400]);p.drawText('Sample page '+i,{font,x:30,y:350,size:20});}
+const file=await f(await doc.save(),'sample.pdf'),file2=await f(await doc.save(),'another.pdf');
+const verify=async(id,files,opts,count)=>{const res=await processTool(id,files,opts);const reread=await PDFDocument.load(await res.blob.arrayBuffer());assert.equal(reread.getPageCount(),count);console.log('PASS',id,res.blob.size,'bytes');return reread;};
+assert.deepEqual(parsePages('3-1,2',3),[2,1,0]);assert.throws(()=>parsePages('5',3));
+await verify('merge',[file,file2],{},6);
+await verify('split',[file],{pages:'1,3',mode:'combined'},2);
+const zipRes=await processTool('split',[file],{pages:'all',mode:'separate'});assert.equal(Object.keys((await JSZip.loadAsync(await zipRes.blob.arrayBuffer())).files).length,3);console.log('PASS split ZIP');
+await verify('remove',[file],{pages:'2'},2);
+const reorder=await verify('reorder',[file],{order:'3,1,2'},3);assert.equal(reorder.getPage(0).getWidth(),303);
+const rotation=await verify('rotate',[file],{pages:'2',angle:'90'},3);assert.equal(rotation.getPage(1).getRotation().angle,90);
+await verify('watermark',[file],{watermark:'DRAFT',position:'diagonal',pages:'all',size:30,opacity:.3,color:'#445566'},3);
+await verify('numbers',[file],{start:1,style:'total'},3);
+const metadata=await verify('metadata',[file],{title:'Edited document',author:'PaperKit'},3);assert.equal(metadata.getTitle(),'Edited document');
+await verify('textpdf',[],{text:'Hello world\nSecond line\n\tThird line',fontSize:12},1);
+const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aNJoAAAAASUVORK5CYII=','base64');
+const image=await f(png,'pixel.png','image/png');await verify('images',[image,image],{paper:'a4',margin:18},2);
+console.log('PDF manipulation tests passed.');
